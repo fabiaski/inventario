@@ -188,3 +188,31 @@ RewriteRule ^evidencias/descargar-zip/?$ src/pages/evidencias/descargar_zip.php 
 RewriteRule ^evidencias/configuracion/?$ src/pages/evidencias/configuracion.php [L]
 
 RewriteRule ^evidencias/descargar-zip/?$ src/pages/evidencias/descargar_zip.php [L]
+
+
+# ==========================================================
+# CAJA MENOR VILLACARO
+# ==========================================================
+
+# Panel principal
+RewriteRule ^caja-villacaro/?$ src/pages/caja_villacaro/index.php [L]
+
+# Registrar ingresos
+RewriteRule ^caja-villacaro/guardar-ingreso/?$ src/pages/caja_villacaro/guardar_ingreso.php [L]
+
+# Registrar gastos
+RewriteRule ^caja-villacaro/guardar-gasto/?$ src/pages/caja_villacaro/guardar_gasto.php [L]
+
+# Actualizar movimientos
+RewriteRule ^caja-villacaro/actualizar/?$ src/pages/caja_villacaro/actualizar.php [L]
+
+# Anular movimientos
+RewriteRule ^caja-villacaro/anular/?$ src/pages/caja_villacaro/anular.php [L]
+
+# Soportes
+RewriteRule ^caja-villacaro/soportes/?$ src/pages/caja_villacaro/soportes.php [L]
+
+# Reportes
+RewriteRule ^caja-villacaro/reportes/?$ src/pages/caja_villacaro/reportes.php [L]
+
+RewriteRule ^caja-villacaro/ver-soporte/?$ src/pages/caja_villacaro/ver_soporte.php [L]
