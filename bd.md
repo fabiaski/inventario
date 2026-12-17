@@ -151,3 +151,33 @@ CREATE TABLE IF NOT EXISTS historial_caja_villacaro (
     INDEX idx_historial_usuario (usuario_id)
 
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+
+
+INSERT INTO permisos (modulo, accion, descripcion)
+VALUES
+('caja_villacaro', 'ver', 'Ver Caja Villacaro'),
+('caja_villacaro', 'agregar', 'Registrar ingresos y gastos en Caja Villacaro'),
+('caja_villacaro', 'editar', 'Editar movimientos de Caja Villacaro');
+
+INSERT INTO permisos (modulo, accion, descripcion)
+SELECT 'caja_villacaro', 'ver', 'Ver Caja Villacaro'
+WHERE NOT EXISTS (
+    SELECT 1 FROM permisos
+    WHERE modulo = 'caja_villacaro' AND accion = 'ver'
+);
+
+INSERT INTO permisos (modulo, accion, descripcion)
+SELECT 'caja_villacaro', 'agregar', 'Registrar ingresos y gastos en Caja Villacaro'
+WHERE NOT EXISTS (
+    SELECT 1 FROM permisos
+    WHERE modulo = 'caja_villacaro' AND accion = 'agregar'
+);
+
+INSERT INTO permisos (modulo, accion, descripcion)
+SELECT 'caja_villacaro', 'editar', 'Editar movimientos de Caja Villacaro'
+WHERE NOT EXISTS (
+    SELECT 1 FROM permisos
+    WHERE modulo = 'caja_villacaro' AND accion = 'editar'
+);

@@ -94,14 +94,14 @@ require_once __DIR__ . '/permisos.php';
 
                     </ul>
 
-                    
+
                 </div>
 
             </li>
 
             <?php endif; ?>
             <!-- FACTURACIÓN -->
-                     <!-- FACTURACIÓN -->
+            <!-- FACTURACIÓN -->
             <?php if (tienePermiso('facturacion', 'ver') || tienePermiso('evidencias', 'ver')): ?>
 
             <li class="nav-item nav-category">Facturación</li>
@@ -173,6 +173,20 @@ require_once __DIR__ . '/permisos.php';
 
                 </a>
 
+            </li>
+
+            <?php endif; ?>
+
+            <!-- CAJA VILLACARO -->
+            <?php if (tienePermiso('caja_villacaro', 'ver')): ?>
+
+            <li class="nav-item nav-category">Cajas</li>
+
+            <li class="nav-item">
+                <a class="nav-link" href="/inventario/caja-villacaro">
+                    <i class="menu-icon mdi mdi-cash-register"></i>
+                    <span class="menu-title">Caja Villacaro</span>
+                </a>
             </li>
 
             <?php endif; ?>

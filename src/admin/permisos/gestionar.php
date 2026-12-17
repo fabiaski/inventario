@@ -1,799 +1,727 @@
-    <?php
+        <?php
 
-    session_start();
+        session_start();
 
-    if (!isset($_SESSION['usuario_id'])) {
-        header('Location: /inventario/login');
-        exit;
-    }
+        if (!isset($_SESSION['usuario_id'])) {
+            header('Location: /inventario/login');
+            exit;
+        }
 
-    require_once __DIR__ . '/../../config/conexion.php';
-
-
-    // ==========================================================
-    // VALIDAR USUARIO
-    // ==========================================================
-
-    $usuarioId = (int) ($_GET['id'] ?? 0);
-
-    if ($usuarioId <= 0 || $usuarioId === 1) {
-        header('Location: /inventario/permisos?error=usuario');
-        exit;
-    }
+        require_once __DIR__ . '/../../config/conexion.php';
 
 
-    // ==========================================================
-    // CONSULTAR USUARIO
-    // ==========================================================
+        // ==========================================================
+        // VALIDAR USUARIO
+        // ==========================================================
 
-    $sqlUsuario = "
-        SELECT
-            u.id,
-            u.nombre,
-            u.apellido,
-            u.usuario,
-            u.estado,
-            r.nombre AS rol_nombre
-        FROM usuarios u
-        INNER JOIN roles r
-            ON r.id = u.rol_id
-        WHERE u.id = ?
-        AND u.id <> 1
-        LIMIT 1
-    ";
+        $usuarioId = (int) ($_GET['id'] ?? 0);
 
-    $stmtUsuario = $conexion->prepare($sqlUsuario);
-
-    if (!$stmtUsuario) {
-        header('Location: /inventario/permisos?error=usuario');
-        exit;
-    }
-
-    $stmtUsuario->bind_param('i', $usuarioId);
-    $stmtUsuario->execute();
-
-    $resultadoUsuario = $stmtUsuario->get_result();
-    $usuario = $resultadoUsuario->fetch_assoc();
-
-    $stmtUsuario->close();
-
-    if (!$usuario) {
-        header('Location: /inventario/permisos?error=usuario');
-        exit;
-    }
+        if ($usuarioId <= 0 || $usuarioId === 1) {
+            header('Location: /inventario/permisos?error=usuario');
+            exit;
+        }
 
 
-    // ==========================================================
-    // CONSULTAR TODOS LOS PERMISOS
-    // ==========================================================
+        // ==========================================================
+        // CONSULTAR USUARIO
+        // ==========================================================
 
-    $sqlPermisos = "
-        SELECT
-            id,
-            modulo,
-            accion,
-            nombre,
-            descripcion
-        FROM permisos
-        ORDER BY
-            CASE modulo
-                WHEN 'productos' THEN 1
-                WHEN 'importar_excel' THEN 2
-                WHEN 'cotizaciones' THEN 3
-                WHEN 'facturacion' THEN 4
-                WHEN 'reportes' THEN 5
-                WHEN 'smmlv' THEN 6
-                WHEN 'favores' THEN 7
-                ELSE 99
-            END,
-            id ASC
-    ";
+        $sqlUsuario = "
+            SELECT
+                u.id,
+                u.nombre,
+                u.apellido,
+                u.usuario,
+                u.estado,
+                r.nombre AS rol_nombre
+            FROM usuarios u
+            INNER JOIN roles r
+                ON r.id = u.rol_id
+            WHERE u.id = ?
+            AND u.id <> 1
+            LIMIT 1
+        ";
 
-    $resultadoPermisos = $conexion->query($sqlPermisos);
+        $stmtUsuario = $conexion->prepare($sqlUsuario);
 
-    $permisosPorModulo = [];
+        if (!$stmtUsuario) {
+            header('Location: /inventario/permisos?error=usuario');
+            exit;
+        }
 
-    if ($resultadoPermisos) {
+        $stmtUsuario->bind_param('i', $usuarioId);
+        $stmtUsuario->execute();
 
-        while ($permiso = $resultadoPermisos->fetch_assoc()) {
+        $resultadoUsuario = $stmtUsuario->get_result();
+        $usuario = $resultadoUsuario->fetch_assoc();
 
-            $modulo = $permiso['modulo'];
+        $stmtUsuario->close();
 
-            if (!isset($permisosPorModulo[$modulo])) {
-                $permisosPorModulo[$modulo] = [];
+        if (!$usuario) {
+            header('Location: /inventario/permisos?error=usuario');
+            exit;
+        }
+
+
+        // ==========================================================
+        // CONSULTAR TODOS LOS PERMISOS
+        // ==========================================================
+
+        $sqlPermisos = "
+    SELECT
+        id,
+        modulo,
+        accion,
+        nombre,
+        descripcion
+    FROM permisos
+    WHERE modulo NOT IN (
+        'usuarios',
+        'permisos',
+        'actividad'
+    )
+    ORDER BY
+        CASE modulo
+            WHEN 'productos' THEN 1
+            WHEN 'importar_excel' THEN 2
+            WHEN 'cotizaciones' THEN 3
+            WHEN 'facturacion' THEN 4
+            WHEN 'reportes' THEN 5
+            WHEN 'smmlv' THEN 6
+            WHEN 'favores' THEN 7
+            WHEN 'caja_villacaro' THEN 8
+            ELSE 99
+        END,
+        id ASC
+";
+
+        $resultadoPermisos = $conexion->query($sqlPermisos);
+
+        $permisosPorModulo = [];
+
+        if ($resultadoPermisos) {
+
+            while ($permiso = $resultadoPermisos->fetch_assoc()) {
+
+                $modulo = $permiso['modulo'];
+
+                if (!isset($permisosPorModulo[$modulo])) {
+                    $permisosPorModulo[$modulo] = [];
+                }
+
+                $permisosPorModulo[$modulo][] = $permiso;
+            }
+        }
+
+
+        // ==========================================================
+        // CONSULTAR PERMISOS DEL USUARIO
+        // ==========================================================
+
+        $sqlPermisosUsuario = "
+            SELECT permiso_id
+            FROM usuario_permisos
+            WHERE usuario_id = ?
+        ";
+
+        $stmtPermisos = $conexion->prepare($sqlPermisosUsuario);
+
+        $permisosUsuario = [];
+
+        if ($stmtPermisos) {
+
+            $stmtPermisos->bind_param('i', $usuarioId);
+            $stmtPermisos->execute();
+
+            $resultadoPermisosUsuario = $stmtPermisos->get_result();
+
+            while ($fila = $resultadoPermisosUsuario->fetch_assoc()) {
+
+                $permisosUsuario[] = (int) $fila['permiso_id'];
             }
 
-            $permisosPorModulo[$modulo][] = $permiso;
-        }
-    }
-
-
-    // ==========================================================
-    // CONSULTAR PERMISOS DEL USUARIO
-    // ==========================================================
-
-    $sqlPermisosUsuario = "
-        SELECT permiso_id
-        FROM usuario_permisos
-        WHERE usuario_id = ?
-    ";
-
-    $stmtPermisos = $conexion->prepare($sqlPermisosUsuario);
-
-    $permisosUsuario = [];
-
-    if ($stmtPermisos) {
-
-        $stmtPermisos->bind_param('i', $usuarioId);
-        $stmtPermisos->execute();
-
-        $resultadoPermisosUsuario = $stmtPermisos->get_result();
-
-        while ($fila = $resultadoPermisosUsuario->fetch_assoc()) {
-
-            $permisosUsuario[] = (int) $fila['permiso_id'];
+            $stmtPermisos->close();
         }
 
-        $stmtPermisos->close();
-    }
+
+        // ==========================================================
+        // INCLUDES
+        // ==========================================================
+
+        require_once __DIR__ . '/../include/header.php';
+        require_once __DIR__ . '/../include/sidebar.php';
+        require_once __DIR__ . '/../include/navbar.php';
+
+        ?>
+
+        <div class="content-wrapper">
+
+            <div class="row">
+
+                <div class="col-lg-12 grid-margin stretch-card">
+
+                    <div class="card">
+
+                        <div class="card-body">
+
+                            <!-- ==================================================
+                                CABECERA
+                            ================================================== -->
+
+                            <div class="panel-header d-flex justify-content-between align-items-center">
+
+                                <div>
+
+                                    <h4 class="card-title mb-2">
+                                        Permisos de usuario
+                                    </h4>
+
+                                    <h5 class="fw-bold text-dark mb-1">
+
+                                        <?= htmlspecialchars(
+                                            trim(
+                                                $usuario['nombre'] . ' ' . $usuario['apellido']
+                                            )
+                                        ) ?>
+
+                                    </h5>
+
+                                    <p class="text-muted mb-0">
+
+                                        @<?= htmlspecialchars($usuario['usuario']) ?>
+
+                                        <span class="mx-2">|</span>
+
+                                        <?= htmlspecialchars($usuario['rol_nombre']) ?>
+
+                                    </p>
+
+                                </div>
 
 
-    // ==========================================================
-    // INCLUDES
-    // ==========================================================
+                                <a href="/inventario/permisos" class="btn btn-outline-secondary">
 
-    require_once __DIR__ . '/../include/header.php';
-    require_once __DIR__ . '/../include/sidebar.php';
-    require_once __DIR__ . '/../include/navbar.php';
+                                    <i class="bi bi-arrow-left me-1"></i>
 
-    ?>
+                                    Volver a usuarios
 
-    <div class="content-wrapper">
-
-        <div class="row">
-
-            <div class="col-lg-12 grid-margin stretch-card">
-
-                <div class="card">
-
-                    <div class="card-body">
-
-                        <!-- ==================================================
-                            CABECERA
-                        ================================================== -->
-
-                        <div class="panel-header d-flex justify-content-between align-items-center">
-
-                            <div>
-
-                                <h4 class="card-title mb-2">
-                                    Permisos de usuario
-                                </h4>
-
-                                <h5 class="fw-bold text-dark mb-1">
-
-                                    <?= htmlspecialchars(
-                                        trim(
-                                            $usuario['nombre'] . ' ' . $usuario['apellido']
-                                        )
-                                    ) ?>
-
-                                </h5>
-
-                                <p class="text-muted mb-0">
-
-                                    @<?= htmlspecialchars($usuario['usuario']) ?>
-
-                                    <span class="mx-2">|</span>
-
-                                    <?= htmlspecialchars($usuario['rol_nombre']) ?>
-
-                                </p>
+                                </a>
 
                             </div>
 
 
-                            <a
-                                href="/inventario/permisos"
-                                class="btn btn-outline-secondary"
-                            >
-
-                                <i class="bi bi-arrow-left me-1"></i>
-
-                                Volver a usuarios
-
-                            </a>
-
-                        </div>
-
-
-                        <!-- ==================================================
-                            FORMULARIO
-                        ================================================== -->
-
-                        <form
-                            action="/inventario/permisos/guardar"
-                            method="POST"
-                            class="mt-4"
-                        >
-
-                            <input
-                                type="hidden"
-                                name="usuario_id"
-                                value="<?= (int) $usuario['id'] ?>"
-                            >
-
-
                             <!-- ==================================================
-                                PERMISOS
+                                FORMULARIO
                             ================================================== -->
 
-                            <?php if (empty($permisosPorModulo)): ?>
+                            <form action="/inventario/permisos/guardar" method="POST" class="mt-4">
+
+                                <input type="hidden" name="usuario_id" value="<?= (int) $usuario['id'] ?>">
+
+
+                                <!-- ==================================================
+                                    PERMISOS
+                                ================================================== -->
+
+                                <?php if (empty($permisosPorModulo)): ?>
 
                                 <div class="alert alert-info">
                                     No hay permisos registrados en el sistema.
                                 </div>
 
-                            <?php else: ?>
+                                <?php else: ?>
 
 
                                 <?php foreach ($permisosPorModulo as $modulo => $permisos): ?>
 
 
-                                    <!-- ==================================================
-                                        PRODUCTOS
-                                    ================================================== -->
+                                <!-- ==================================================
+                                            PRODUCTOS
+                                        ================================================== -->
 
-                                    <?php if ($modulo === 'productos'): ?>
+                                <?php if ($modulo === 'productos'): ?>
 
-                                        <div class="card mb-4 border">
+                                <div class="card mb-4 border">
 
-                                            <div class="card-header">
+                                    <div class="card-header">
 
-                                                <h5 class="mb-0 text-uppercase fw-bold">
-                                                    PRODUCTOS
-                                                </h5>
+                                        <h5 class="mb-0 text-uppercase fw-bold">
+                                            PRODUCTOS
+                                        </h5>
 
-                                            </div>
+                                    </div>
 
-                                            <div class="card-body">
+                                    <div class="card-body">
 
-                                                <div class="row">
+                                        <div class="row">
 
-                                                    <?php foreach ($permisos as $permiso): ?>
+                                            <?php foreach ($permisos as $permiso): ?>
 
-                                                        <div class="col-md-6 col-lg-4 mb-3">
+                                            <div class="col-md-6 col-lg-4 mb-3">
 
-                                                            <div
-                                                                class="form-check"
-                                                                style="margin-left: 25px;"
-                                                            >
+                                                <div class="form-check" style="margin-left: 25px;">
 
-                                                                <input
-                                                                    type="checkbox"
-                                                                    name="permisos[]"
-                                                                    id="permiso_<?= (int) $permiso['id'] ?>"
-                                                                    value="<?= (int) $permiso['id'] ?>"
-                                                                    class="form-check-input"
-                                                                    <?= in_array(
-                                                                        (int) $permiso['id'],
-                                                                        $permisosUsuario,
-                                                                        true
-                                                                    ) ? 'checked' : '' ?>
-                                                                >
+                                                    <input type="checkbox" name="permisos[]"
+                                                        id="permiso_<?= (int) $permiso['id'] ?>"
+                                                        value="<?= (int) $permiso['id'] ?>" class="form-check-input" <?= in_array(
+                                                                            (int) $permiso['id'],
+                                                                            $permisosUsuario,
+                                                                            true
+                                                                        ) ? 'checked' : '' ?>>
 
-                                                                <label
-                                                                    for="permiso_<?= (int) $permiso['id'] ?>"
-                                                                    class="form-check-label"
-                                                                    style="font-size: 16px; margin-left: 2px;"
-                                                                >
+                                                    <label for="permiso_<?= (int) $permiso['id'] ?>"
+                                                        class="form-check-label"
+                                                        style="font-size: 16px; margin-left: 2px;">
 
-                                                                    <strong>
-                                                                        <?= htmlspecialchars(
-                                                                            $permiso['nombre']
-                                                                        ) ?>
-                                                                    </strong>
-
-                                                                    <?php if (!empty($permiso['descripcion'])): ?>
-
-                                                                        <small class="d-block text-muted mt-1">
-
-                                                                            <?= htmlspecialchars(
-                                                                                $permiso['descripcion']
+                                                        <strong>
+                                                            <?= htmlspecialchars(
+                                                                                $permiso['nombre']
                                                                             ) ?>
+                                                        </strong>
 
-                                                                        </small>
+                                                        <?php if (!empty($permiso['descripcion'])): ?>
 
-                                                                    <?php endif; ?>
+                                                        <small class="d-block text-muted mt-1">
 
-                                                                </label>
+                                                            <?= htmlspecialchars(
+                                                                                    $permiso['descripcion']
+                                                                                ) ?>
 
-                                                            </div>
+                                                        </small>
 
-                                                        </div>
+                                                        <?php endif; ?>
 
-                                                    <?php endforeach; ?>
+                                                    </label>
 
                                                 </div>
 
                                             </div>
 
+                                            <?php endforeach; ?>
+
                                         </div>
 
+                                    </div>
 
-                                    <!-- ==================================================
-                                        IMPORTAR EXCEL
-                                    ================================================== -->
+                                </div>
 
-                                    <?php elseif ($modulo === 'importar_excel'): ?>
 
-                                        <div class="card mb-4 border">
+                                <!-- ==================================================
+                                            IMPORTAR EXCEL
+                                        ================================================== -->
 
-                                            <div class="card-header">
+                                <?php elseif ($modulo === 'importar_excel'): ?>
 
-                                                <h5 class="mb-0 text-uppercase fw-bold">
-                                                    IMPORTAR EXCEL
-                                                </h5>
+                                <div class="card mb-4 border">
 
-                                            </div>
+                                    <div class="card-header">
 
-                                            <div class="card-body">
+                                        <h5 class="mb-0 text-uppercase fw-bold">
+                                            IMPORTAR EXCEL
+                                        </h5>
 
-                                                <div class="row">
+                                    </div>
 
-                                                    <?php foreach ($permisos as $permiso): ?>
+                                    <div class="card-body">
 
-                                                        <div class="col-md-6 col-lg-4 mb-3">
+                                        <div class="row">
 
-                                                            <div
-                                                                class="form-check"
-                                                                style="margin-left: 25px;"
-                                                            >
+                                            <?php foreach ($permisos as $permiso): ?>
 
-                                                                <input
-                                                                    type="checkbox"
-                                                                    name="permisos[]"
-                                                                    id="permiso_<?= (int) $permiso['id'] ?>"
-                                                                    value="<?= (int) $permiso['id'] ?>"
-                                                                    class="form-check-input"
-                                                                    <?= in_array(
-                                                                        (int) $permiso['id'],
-                                                                        $permisosUsuario,
-                                                                        true
-                                                                    ) ? 'checked' : '' ?>
-                                                                >
+                                            <div class="col-md-6 col-lg-4 mb-3">
 
-                                                                <label
-                                                                    for="permiso_<?= (int) $permiso['id'] ?>"
-                                                                    class="form-check-label"
-                                                                    style="font-size: 16px; margin-left: 2px;"
-                                                                >
+                                                <div class="form-check" style="margin-left: 25px;">
 
-                                                                    <strong>
-                                                                        <?= htmlspecialchars(
-                                                                            $permiso['nombre']
-                                                                        ) ?>
-                                                                    </strong>
+                                                    <input type="checkbox" name="permisos[]"
+                                                        id="permiso_<?= (int) $permiso['id'] ?>"
+                                                        value="<?= (int) $permiso['id'] ?>" class="form-check-input" <?= in_array(
+                                                                            (int) $permiso['id'],
+                                                                            $permisosUsuario,
+                                                                            true
+                                                                        ) ? 'checked' : '' ?>>
 
-                                                                    <?php if (!empty($permiso['descripcion'])): ?>
+                                                    <label for="permiso_<?= (int) $permiso['id'] ?>"
+                                                        class="form-check-label"
+                                                        style="font-size: 16px; margin-left: 2px;">
 
-                                                                        <small class="d-block text-muted mt-1">
-
-                                                                            <?= htmlspecialchars(
-                                                                                $permiso['descripcion']
+                                                        <strong>
+                                                            <?= htmlspecialchars(
+                                                                                $permiso['nombre']
                                                                             ) ?>
+                                                        </strong>
 
-                                                                        </small>
+                                                        <?php if (!empty($permiso['descripcion'])): ?>
 
-                                                                    <?php endif; ?>
+                                                        <small class="d-block text-muted mt-1">
 
-                                                                </label>
+                                                            <?= htmlspecialchars(
+                                                                                    $permiso['descripcion']
+                                                                                ) ?>
 
-                                                            </div>
+                                                        </small>
 
-                                                        </div>
+                                                        <?php endif; ?>
 
-                                                    <?php endforeach; ?>
+                                                    </label>
 
                                                 </div>
 
                                             </div>
 
+                                            <?php endforeach; ?>
+
                                         </div>
 
+                                    </div>
 
-                                    <!-- ==================================================
-                                        FACTURACION
-                                    ================================================== -->
+                                </div>
 
-                                    <?php elseif ($modulo === 'facturacion'): ?>
 
-                                        <div class="card mb-4 border">
+                                <!-- ==================================================
+                                            FACTURACION
+                                        ================================================== -->
 
-                                            <div class="card-header">
+                                <?php elseif ($modulo === 'facturacion'): ?>
 
-                                                <h5 class="mb-0 text-uppercase fw-bold">
-                                                    FACTURACIÓN
-                                                </h5>
+                                <div class="card mb-4 border">
 
-                                            </div>
+                                    <div class="card-header">
 
-                                            <div class="card-body">
+                                        <h5 class="mb-0 text-uppercase fw-bold">
+                                            FACTURACIÓN
+                                        </h5>
 
-                                                <?php foreach ($permisos as $permiso): ?>
+                                    </div>
 
-                                                    <?php if ($permiso['accion'] === 'ver'): ?>
+                                    <div class="card-body">
 
-                                                        <div class="mb-4">
+                                        <?php foreach ($permisos as $permiso): ?>
 
-                                                            <div
-                                                                class="form-check"
-                                                                style="margin-left: 25px;"
-                                                            >
+                                        <?php if ($permiso['accion'] === 'ver'): ?>
 
-                                                                <input
-                                                                    type="checkbox"
-                                                                    name="permisos[]"
-                                                                    id="permiso_<?= (int) $permiso['id'] ?>"
-                                                                    value="<?= (int) $permiso['id'] ?>"
-                                                                    class="form-check-input"
-                                                                    <?= in_array(
-                                                                        (int) $permiso['id'],
-                                                                        $permisosUsuario,
-                                                                        true
-                                                                    ) ? 'checked' : '' ?>
-                                                                >
+                                        <div class="mb-4">
 
-                                                                <label
-                                                                    for="permiso_<?= (int) $permiso['id'] ?>"
-                                                                    class="form-check-label"
-                                                                    style="font-size: 16px; margin-left: 2px;"
-                                                                >
+                                            <div class="form-check" style="margin-left: 25px;">
 
-                                                                    <strong>
-                                                                        <?= htmlspecialchars(
-                                                                            $permiso['nombre']
-                                                                        ) ?>
-                                                                    </strong>
+                                                <input type="checkbox" name="permisos[]"
+                                                    id="permiso_<?= (int) $permiso['id'] ?>"
+                                                    value="<?= (int) $permiso['id'] ?>" class="form-check-input" <?= in_array(
+                                                                            (int) $permiso['id'],
+                                                                            $permisosUsuario,
+                                                                            true
+                                                                        ) ? 'checked' : '' ?>>
 
-                                                                    <?php if (!empty($permiso['descripcion'])): ?>
+                                                <label for="permiso_<?= (int) $permiso['id'] ?>"
+                                                    class="form-check-label" style="font-size: 16px; margin-left: 2px;">
 
-                                                                        <small class="d-block text-muted mt-1">
-
-                                                                            <?= htmlspecialchars(
-                                                                                $permiso['descripcion']
+                                                    <strong>
+                                                        <?= htmlspecialchars(
+                                                                                $permiso['nombre']
                                                                             ) ?>
+                                                    </strong>
 
-                                                                        </small>
+                                                    <?php if (!empty($permiso['descripcion'])): ?>
 
-                                                                    <?php endif; ?>
+                                                    <small class="d-block text-muted mt-1">
 
-                                                                </label>
+                                                        <?= htmlspecialchars(
+                                                                                    $permiso['descripcion']
+                                                                                ) ?>
 
-                                                            </div>
-
-                                                        </div>
+                                                    </small>
 
                                                     <?php endif; ?>
 
+                                                </label>
+
+                                            </div>
+
+                                        </div>
+
+                                        <?php endif; ?>
+
+                                        <?php endforeach; ?>
+
+
+                                        <!-- ==================================================
+                                                        CONTRATOS
+                                                    ================================================== -->
+
+                                        <div class="border rounded p-3 mb-4">
+
+                                            <h6 class="fw-bold text-dark mb-3">
+                                                CONTRATOS
+                                            </h6>
+
+                                            <div class="row">
+
+                                                <?php foreach ($permisos as $permiso): ?>
+
+                                                <?php
+
+                                                                $accionesContrato = [
+                                                                    'contrato_ver',
+                                                                    'contrato_crear',
+                                                                    'contrato_editar',
+                                                                    'contrato_eliminar'
+                                                                ];
+
+                                                                ?>
+
+                                                <?php if (in_array(
+                                                                    $permiso['accion'],
+                                                                    $accionesContrato,
+                                                                    true
+                                                                )): ?>
+
+                                                <div class="col-md-6 col-lg-4 mb-3">
+
+                                                    <div class="form-check" style="margin-left: 25px;">
+
+                                                        <input type="checkbox" name="permisos[]"
+                                                            id="permiso_<?= (int) $permiso['id'] ?>"
+                                                            value="<?= (int) $permiso['id'] ?>" class="form-check-input" <?= in_array(
+                                                                                    (int) $permiso['id'],
+                                                                                    $permisosUsuario,
+                                                                                    true
+                                                                                ) ? 'checked' : '' ?>>
+
+                                                        <label for="permiso_<?= (int) $permiso['id'] ?>"
+                                                            class="form-check-label"
+                                                            style="font-size: 16px; margin-left: 2px;">
+
+                                                            <strong>
+                                                                <?= htmlspecialchars(
+                                                                                        $permiso['nombre']
+                                                                                    ) ?>
+                                                            </strong>
+
+                                                            <?php if (!empty($permiso['descripcion'])): ?>
+
+                                                            <small class="d-block text-muted mt-1">
+
+                                                                <?= htmlspecialchars(
+                                                                                            $permiso['descripcion']
+                                                                                        ) ?>
+
+                                                            </small>
+
+                                                            <?php endif; ?>
+
+                                                        </label>
+
+                                                    </div>
+
+                                                </div>
+
+                                                <?php endif; ?>
+
                                                 <?php endforeach; ?>
 
+                                            </div>
 
-                                                <!-- ==================================================
-                                                    CONTRATOS
-                                                ================================================== -->
-
-                                                <div class="border rounded p-3 mb-4">
-
-                                                    <h6 class="fw-bold text-dark mb-3">
-                                                        CONTRATOS
-                                                    </h6>
-
-                                                    <div class="row">
-
-                                                        <?php foreach ($permisos as $permiso): ?>
-
-                                                            <?php
-
-                                                            $accionesContrato = [
-                                                                'contrato_ver',
-                                                                'contrato_crear',
-                                                                'contrato_editar',
-                                                                'contrato_eliminar'
-                                                            ];
-
-                                                            ?>
-
-                                                            <?php if (in_array(
-                                                                $permiso['accion'],
-                                                                $accionesContrato,
-                                                                true
-                                                            )): ?>
-
-                                                                <div class="col-md-6 col-lg-4 mb-3">
-
-                                                                    <div
-                                                                        class="form-check"
-                                                                        style="margin-left: 25px;"
-                                                                    >
-
-                                                                        <input
-                                                                            type="checkbox"
-                                                                            name="permisos[]"
-                                                                            id="permiso_<?= (int) $permiso['id'] ?>"
-                                                                            value="<?= (int) $permiso['id'] ?>"
-                                                                            class="form-check-input"
-                                                                            <?= in_array(
-                                                                                (int) $permiso['id'],
-                                                                                $permisosUsuario,
-                                                                                true
-                                                                            ) ? 'checked' : '' ?>
-                                                                        >
-
-                                                                        <label
-                                                                            for="permiso_<?= (int) $permiso['id'] ?>"
-                                                                            class="form-check-label"
-                                                                            style="font-size: 16px; margin-left: 2px;"
-                                                                        >
-
-                                                                            <strong>
-                                                                                <?= htmlspecialchars(
-                                                                                    $permiso['nombre']
-                                                                                ) ?>
-                                                                            </strong>
-
-                                                                            <?php if (!empty($permiso['descripcion'])): ?>
-
-                                                                                <small class="d-block text-muted mt-1">
-
-                                                                                    <?= htmlspecialchars(
-                                                                                        $permiso['descripcion']
-                                                                                    ) ?>
-
-                                                                                </small>
-
-                                                                            <?php endif; ?>
-
-                                                                        </label>
-
-                                                                    </div>
-
-                                                                </div>
-
-                                                            <?php endif; ?>
-
-                                                        <?php endforeach; ?>
-
-                                                    </div>
-
-                                                </div>
+                                        </div>
 
 
-                                                <!-- ==================================================
-                                                    FACTURAS
-                                                ================================================== -->
-
-                                                <div class="border rounded p-3">
-
-                                                    <h6 class="fw-bold text-dark mb-3">
+                                        <!-- ==================================================
                                                         FACTURAS
-                                                    </h6>
+                                                    ================================================== -->
 
-                                                    <div class="row">
+                                        <div class="border rounded p-3">
 
-                                                        <?php foreach ($permisos as $permiso): ?>
+                                            <h6 class="fw-bold text-dark mb-3">
+                                                FACTURAS
+                                            </h6>
 
-                                                            <?php
+                                            <div class="row">
 
-                                                            $accionesFactura = [
-                                                                'factura_ver',
-                                                                'factura_crear',
-                                                                'factura_editar',
-                                                                'factura_eliminar'
-                                                            ];
+                                                <?php foreach ($permisos as $permiso): ?>
 
-                                                            ?>
+                                                <?php
 
-                                                            <?php if (in_array(
-                                                                $permiso['accion'],
-                                                                $accionesFactura,
-                                                                true
-                                                            )): ?>
+                                                                $accionesFactura = [
+                                                                    'factura_ver',
+                                                                    'factura_crear',
+                                                                    'factura_editar',
+                                                                    'factura_eliminar'
+                                                                ];
 
-                                                                <div class="col-md-6 col-lg-4 mb-3">
+                                                                ?>
 
-                                                                    <div
-                                                                        class="form-check"
-                                                                        style="margin-left: 25px;"
-                                                                    >
+                                                <?php if (in_array(
+                                                                    $permiso['accion'],
+                                                                    $accionesFactura,
+                                                                    true
+                                                                )): ?>
 
-                                                                        <input
-                                                                            type="checkbox"
-                                                                            name="permisos[]"
-                                                                            id="permiso_<?= (int) $permiso['id'] ?>"
-                                                                            value="<?= (int) $permiso['id'] ?>"
-                                                                            class="form-check-input"
-                                                                            <?= in_array(
-                                                                                (int) $permiso['id'],
-                                                                                $permisosUsuario,
-                                                                                true
-                                                                            ) ? 'checked' : '' ?>
-                                                                        >
+                                                <div class="col-md-6 col-lg-4 mb-3">
 
-                                                                        <label
-                                                                            for="permiso_<?= (int) $permiso['id'] ?>"
-                                                                            class="form-check-label"
-                                                                            style="font-size: 16px; margin-left: 2px;"
-                                                                        >
+                                                    <div class="form-check" style="margin-left: 25px;">
 
-                                                                            <strong>
-                                                                                <?= htmlspecialchars(
-                                                                                    $permiso['nombre']
-                                                                                ) ?>
-                                                                            </strong>
+                                                        <input type="checkbox" name="permisos[]"
+                                                            id="permiso_<?= (int) $permiso['id'] ?>"
+                                                            value="<?= (int) $permiso['id'] ?>" class="form-check-input" <?= in_array(
+                                                                                    (int) $permiso['id'],
+                                                                                    $permisosUsuario,
+                                                                                    true
+                                                                                ) ? 'checked' : '' ?>>
 
-                                                                            <?php if (!empty($permiso['descripcion'])): ?>
+                                                        <label for="permiso_<?= (int) $permiso['id'] ?>"
+                                                            class="form-check-label"
+                                                            style="font-size: 16px; margin-left: 2px;">
 
-                                                                                <small class="d-block text-muted mt-1">
-
-                                                                                    <?= htmlspecialchars(
-                                                                                        $permiso['descripcion']
+                                                            <strong>
+                                                                <?= htmlspecialchars(
+                                                                                        $permiso['nombre']
                                                                                     ) ?>
+                                                            </strong>
 
-                                                                                </small>
+                                                            <?php if (!empty($permiso['descripcion'])): ?>
 
-                                                                            <?php endif; ?>
+                                                            <small class="d-block text-muted mt-1">
 
-                                                                        </label>
+                                                                <?= htmlspecialchars(
+                                                                                            $permiso['descripcion']
+                                                                                        ) ?>
 
-                                                                    </div>
-
-                                                                </div>
+                                                            </small>
 
                                                             <?php endif; ?>
 
-                                                        <?php endforeach; ?>
+                                                        </label>
 
                                                     </div>
 
                                                 </div>
 
+                                                <?php endif; ?>
+
+                                                <?php endforeach; ?>
+
                                             </div>
 
                                         </div>
 
+                                    </div>
 
-                                    <!-- ==================================================
-                                        OTROS MODULOS
-                                    ================================================== -->
+                                </div>
 
-                                    <?php else: ?>
 
-                                        <div class="card mb-4 border">
+                                <!-- ==================================================
+                                            OTROS MODULOS
+                                        ================================================== -->
 
-                                            <div class="card-header">
+                                <?php else: ?>
 
-                                                <h5 class="mb-0 text-uppercase fw-bold">
+                                <div class="card mb-4 border">
 
-                                                    <?= htmlspecialchars(
-                                                        str_replace('_', ' ', $modulo)
-                                                    ) ?>
+                                    <div class="card-header">
 
-                                                </h5>
+                                        <h5 class="mb-0 text-uppercase fw-bold">
 
-                                            </div>
+                                            <?= htmlspecialchars(
+                                                            str_replace('_', ' ', $modulo)
+                                                        ) ?>
 
-                                            <div class="card-body">
+                                        </h5>
 
-                                                <div class="row">
+                                    </div>
 
-                                                    <?php foreach ($permisos as $permiso): ?>
+                                    <div class="card-body">
 
-                                                        <div class="col-md-6 col-lg-4 mb-3">
+                                        <div class="row">
 
-                                                            <div
-                                                                class="form-check"
-                                                                style="margin-left: 25px;"
-                                                            >
+                                            <?php foreach ($permisos as $permiso): ?>
 
-                                                                <input
-                                                                    type="checkbox"
-                                                                    name="permisos[]"
-                                                                    id="permiso_<?= (int) $permiso['id'] ?>"
-                                                                    value="<?= (int) $permiso['id'] ?>"
-                                                                    class="form-check-input"
-                                                                    <?= in_array(
-                                                                        (int) $permiso['id'],
-                                                                        $permisosUsuario,
-                                                                        true
-                                                                    ) ? 'checked' : '' ?>
-                                                                >
+                                            <div class="col-md-6 col-lg-4 mb-3">
 
-                                                                <label
-                                                                    for="permiso_<?= (int) $permiso['id'] ?>"
-                                                                    class="form-check-label"
-                                                                    style="font-size: 16px; margin-left: 2px;"
-                                                                >
+                                                <div class="form-check" style="margin-left: 25px;">
 
-                                                                    <strong>
-                                                                        <?= htmlspecialchars(
-                                                                            $permiso['nombre']
-                                                                        ) ?>
-                                                                    </strong>
+                                                    <input type="checkbox" name="permisos[]"
+                                                        id="permiso_<?= (int) $permiso['id'] ?>"
+                                                        value="<?= (int) $permiso['id'] ?>" class="form-check-input" <?= in_array(
+                                                                            (int) $permiso['id'],
+                                                                            $permisosUsuario,
+                                                                            true
+                                                                        ) ? 'checked' : '' ?>>
 
-                                                                    <?php if (!empty($permiso['descripcion'])): ?>
+                                                    <label for="permiso_<?= (int) $permiso['id'] ?>"
+                                                        class="form-check-label"
+                                                        style="font-size: 16px; margin-left: 2px;">
 
-                                                                        <small class="d-block text-muted mt-1">
-
-                                                                            <?= htmlspecialchars(
-                                                                                $permiso['descripcion']
+                                                        <strong>
+                                                            <?= htmlspecialchars(
+                                                                                $permiso['nombre']
                                                                             ) ?>
+                                                        </strong>
 
-                                                                        </small>
+                                                        <?php if (!empty($permiso['descripcion'])): ?>
 
-                                                                    <?php endif; ?>
+                                                        <small class="d-block text-muted mt-1">
 
-                                                                </label>
+                                                            <?= htmlspecialchars(
+                                                                                    $permiso['descripcion']
+                                                                                ) ?>
 
-                                                            </div>
+                                                        </small>
 
-                                                        </div>
+                                                        <?php endif; ?>
 
-                                                    <?php endforeach; ?>
+                                                    </label>
 
                                                 </div>
 
                                             </div>
 
+                                            <?php endforeach; ?>
+
                                         </div>
 
-                                    <?php endif; ?>
+                                    </div>
+
+                                </div>
+
+                                <?php endif; ?>
 
 
                                 <?php endforeach; ?>
 
 
-                            <?php endif; ?>
+                                <?php endif; ?>
 
 
-                            <!-- ==================================================
-                                BOTONES
-                            ================================================== -->
+                                <!-- ==================================================
+                                    BOTONES
+                                ================================================== -->
 
-                            <div class="d-flex justify-content-end gap-2 mb-4">
+                                <div class="d-flex justify-content-end gap-2 mb-4">
 
-                                <a
-                                    href="/inventario/permisos"
-                                    class="btn btn-outline-secondary"
-                                >
-                                    Cancelar
-                                </a>
+                                    <a href="/inventario/permisos" class="btn btn-outline-secondary">
+                                        Cancelar
+                                    </a>
 
-                                <button
-                                    type="submit"
-                                    class="btn btn-primary"
-                                >
+                                    <button type="submit" class="btn btn-primary">
 
-                                    <i class="bi bi-check-lg me-1"></i>
+                                        <i class="bi bi-check-lg me-1"></i>
 
-                                    Guardar permisos
+                                        Guardar permisos
 
-                                </button>
+                                    </button>
 
-                            </div>
+                                </div>
 
-                        </form>
+                            </form>
+
+                        </div>
 
                     </div>
 
                 </div>
 
-            </div>
 
+                <?php
 
-    <?php
+        require_once __DIR__ . '/../include/footer.php';
+        require_once __DIR__ . '/../include/scripts.php';
 
-    require_once __DIR__ . '/../include/footer.php';
-    require_once __DIR__ . '/../include/scripts.php';
-
-    ?>
+        ?>
